@@ -1109,15 +1109,15 @@ a.fig { text-decoration: none; }
   column-gap: 1.5ch;
 }
 
-/* Cells of a 168px bar: --steps is set per meter (7 for the week = one cell per
-   day's share of the allowance, 21 for the plain 8px cells). */
+/* Cells of a 140px bar (whole pixels for both 7 and 10 cells): 10 cells by default,
+   7 for the week, set with --steps, so one cell is one day's share of the allowance. */
 .term-meter {
-  --cell: calc(168px / var(--steps, 21));
+  --cell: calc(140px / var(--steps, 10));
   --cells: 0 calc(var(--cell) - 2px), transparent calc(var(--cell) - 2px) var(--cell);
 
   position: relative;
   flex: none;
-  width: 168px;
+  width: 140px;
   height: 1em;
   background: repeating-linear-gradient(90deg, var(--term-off) var(--cells));
 }
