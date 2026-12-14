@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!root) return;
 
   const REFRESH_MS = 60000;
+  const HOUR_MS = 60 * 60 * 1000;
+  const WEEK_MS = 7 * 24 * HOUR_MS;
   const field = name => root.querySelector(`[data-f="${name}"]`);
   const status = field('status');
   const dateFormat = new Intl.DateTimeFormat('en-GB', {
@@ -136,6 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
     minute: '2-digit',
     timeZoneName: 'short',
   });
+  const clockFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
   const count = value => (Number.isFinite(value) ? String(value) : '--');
 
@@ -144,14 +147,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return date && !Number.isNaN(date.getTime()) ? date : null;
   };
 
-  const timeUntil = date => {
-    const minutes = Math.round((date - Date.now()) / 60000);
-    if (minutes <= 0) return 'due now';
+  const span = ms => {
+    const minutes = Math.round(ms / 60000);
     const days = Math.floor(minutes / 1440);
     const hours = Math.floor((minutes % 1440) / 60);
-    if (days) return `in ${days}d ${hours}h`;
-    if (hours) return `in ${hours}h ${minutes % 60}m`;
-    return `in ${minutes}m`;
+    if (days) return `${days}d ${hours}h`;
+    if (hours) return `${hours}h ${minutes % 60}m`;
+    return `${minutes}m`;
   };
 
   // The API reports percent used; the readout shows what is left.
@@ -160,24 +162,64 @@ document.addEventListener('DOMContentLoaded', () => {
     const left = known ? Math.min(100, Math.max(0, 100 - usedPercent)) : 0;
     const meter = root.querySelector(`[data-meter="${name}"]`);
     field(`${name}-left`).textContent = known ? `${Math.round(left)}% left` : '--';
-    meter.firstElementChild.style.width = `${left}%`;
+    meter.querySelector('.term-fill').style.width = `${left}%`;
     meter.classList.toggle('is-low', known && left <= 20);
     return known ? left : null;
   };
 
+  // Burn rate: the share of the allowance left against the share of the week left.
+  // Null when it cannot be judged (missing data, or a reset date that is not within the next week).
+  const pace = (weekLeft, reset) => {
+    const msLeft = reset ? reset - Date.now() : 0;
+    if (weekLeft === null || msLeft <= 0 || msLeft > WEEK_MS) return null;
+
+    const timeLeft = (msLeft / WEEK_MS) * 100;
+    const elapsedMs = WEEK_MS - msLeft;
+    const aheadDays = ((weekLeft - timeLeft) * 7) / 100;
+
+    // A few hours of usage say little about the rest of the week.
+    if (elapsedMs < 12 * HOUR_MS) return { timeLeft, word: '--', detail: 'too early in the week to tell' };
+    if (aheadDays >= 0.5) return { timeLeft, tone: 'ok', word: 'ok', detail: `${aheadDays.toFixed(1)} days ahead` };
+    if (aheadDays >= 0) return { timeLeft, tone: 'warn', word: 'tight', detail: `${aheadDays.toFixed(1)} days ahead` };
+    if (weekLeft <= 0) return { timeLeft, tone: 'warn', word: 'over', detail: 'allowance used up' };
+
+    // At the average rate so far, when does the rest run out?
+    const msToEmpty = (weekLeft * elapsedMs) / (100 - weekLeft);
+    const emptyAt = clockFormat.format(new Date(Date.now() + msToEmpty));
+    return { timeLeft, tone: 'warn', word: 'over', detail: `runs out ${emptyAt}, ${span(msLeft - msToEmpty)} before reset` };
+  };
+
   const render = usage => {
+    const day = usage.last_24h?.requests;
+    const week = usage.last_7d?.requests;
     field('sessions-24h').textContent = count(usage.last_24h?.sessions);
     field('sessions-7d').textContent = count(usage.last_7d?.sessions);
-    field('requests-24h').textContent = count(usage.last_24h?.requests);
-    field('requests-7d').textContent = count(usage.last_7d?.requests);
+    field('requests-24h').textContent = count(day);
+    field('requests-7d').textContent = count(week);
     // The weekly meter has 7 cells, so one cell is one day's share of the allowance.
     const weekLeft = setLeft('week', usage.week_percent);
     field('week-days').textContent = weekLeft === null ? '' : `(${((weekLeft * 7) / 100).toFixed(1)} of 7 days)`;
     setLeft('fable', usage.fable_percent);
 
     const reset = parseDate(usage.week_reset_at);
+    const untilReset = reset ? reset - Date.now() : 0;
     field('reset').textContent = reset ? dateFormat.format(reset) : '--';
-    field('reset-in').textContent = reset ? `(${timeUntil(reset)})` : '';
+    field('reset-in').textContent = reset ? `(${untilReset > 0 ? `in ${span(untilReset)}` : 'due now'})` : '';
+
+    const verdict = pace(weekLeft, reset);
+    const tick = field('week-tick');
+    const word = field('pace');
+    tick.hidden = !verdict;
+    if (verdict) tick.style.left = `${verdict.timeLeft}%`;
+    word.textContent = verdict?.word ?? '--';
+    word.classList.toggle('is-ok', verdict?.tone === 'ok');
+    word.classList.toggle('is-warn', verdict?.tone === 'warn');
+    field('pace-detail').textContent = verdict?.detail ?? '';
+    // The weekly bar follows the pace verdict rather than the bare level.
+    if (verdict?.tone) root.querySelector('[data-meter="week"]').classList.toggle('is-low', verdict.tone === 'warn');
+    // The verdict is a weekly average, so flag how the last day compares with a typical one.
+    field('pace-today').textContent =
+      Number.isFinite(day) && week > 0 ? `(last 24h: ${((day * 7) / week).toFixed(1)}× avg requests)` : '';
 
     const fetched = parseDate(usage.fetched_at);
     status.textContent = fetched ? `# snapshot from ${dateFormat.format(fetched)}` : '# snapshot time unknown';

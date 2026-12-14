@@ -1115,29 +1115,44 @@ a.fig { text-decoration: none; }
   --cell: calc(168px / var(--steps, 21));
   --cells: 0 calc(var(--cell) - 2px), transparent calc(var(--cell) - 2px) var(--cell);
 
+  position: relative;
   flex: none;
   width: 168px;
   height: 1em;
   background: repeating-linear-gradient(90deg, var(--term-off) var(--cells));
 }
 
-.term-meter > span {
+.term-fill {
   display: block;
   width: 0;
   height: 100%;
   background: repeating-linear-gradient(90deg, var(--term-ok) var(--cells));
 }
 
-.term-meter.is-low > span {
+.term-meter.is-low .term-fill {
   background-image: repeating-linear-gradient(90deg, var(--term-warn) var(--cells));
+}
+
+/* Pace mark: where the fill would end if the allowance were spent evenly.
+   Fill past the mark = under pace, fill short of it = burning too fast. */
+.term-tick {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--term-fg);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .term-status { margin-top: 1.7em; }
 
 .term-dim { color: var(--term-dim); }
 
-.term-prompt { color: var(--term-ok); }
+.term-prompt,
+.term .is-ok { color: var(--term-ok); }
 
+.term .is-warn,
 .term .is-error { color: var(--term-warn); }
 
 .term-cursor {
