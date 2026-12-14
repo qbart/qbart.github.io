@@ -31,6 +31,11 @@
         {{ .title | default (.name | title) }} <span aria-hidden="true">↗</span>
       </a>
       {{ end }}
+      {{ with site.GetPage "/ai-usage" }}
+      <a href="{{ .RelPermalink }}">
+        {{ .LinkTitle }} <span aria-hidden="true">→</span>
+      </a>
+      {{ end }}
     </div>
     {{ end }}
   </aside>

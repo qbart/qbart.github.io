@@ -118,3 +118,87 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 });
+
+// AI usage: fill the terminal readout from the public usage API.
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.querySelector('[data-usage-url]');
+  if (!root) return;
+
+  const REFRESH_MS = 60000;
+  const field = name => root.querySelector(`[data-f="${name}"]`);
+  const status = field('status');
+  const dateFormat = new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+
+  const count = value => (Number.isFinite(value) ? String(value) : '--');
+
+  const parseDate = iso => {
+    const date = iso ? new Date(iso) : null;
+    return date && !Number.isNaN(date.getTime()) ? date : null;
+  };
+
+  const timeUntil = date => {
+    const minutes = Math.round((date - Date.now()) / 60000);
+    if (minutes <= 0) return 'due now';
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor((minutes % 1440) / 60);
+    if (days) return `in ${days}d ${hours}h`;
+    if (hours) return `in ${hours}h ${minutes % 60}m`;
+    return `in ${minutes}m`;
+  };
+
+  // The API reports percent used; the readout shows what is left.
+  const setLeft = (name, usedPercent) => {
+    const known = Number.isFinite(usedPercent);
+    const left = known ? Math.min(100, Math.max(0, 100 - usedPercent)) : 0;
+    const meter = root.querySelector(`[data-meter="${name}"]`);
+    field(`${name}-left`).textContent = known ? `${Math.round(left)}% left` : '--';
+    meter.firstElementChild.style.width = `${left}%`;
+    meter.classList.toggle('is-low', known && left <= 20);
+    return known ? left : null;
+  };
+
+  const render = usage => {
+    field('sessions-24h').textContent = count(usage.last_24h?.sessions);
+    field('sessions-7d').textContent = count(usage.last_7d?.sessions);
+    field('requests-24h').textContent = count(usage.last_24h?.requests);
+    field('requests-7d').textContent = count(usage.last_7d?.requests);
+    // The weekly meter has 7 cells, so one cell is one day's share of the allowance.
+    const weekLeft = setLeft('week', usage.week_percent);
+    field('week-days').textContent = weekLeft === null ? '' : `(${((weekLeft * 7) / 100).toFixed(1)} of 7 days)`;
+    setLeft('fable', usage.fable_percent);
+
+    const reset = parseDate(usage.week_reset_at);
+    field('reset').textContent = reset ? dateFormat.format(reset) : '--';
+    field('reset-in').textContent = reset ? `(${timeUntil(reset)})` : '';
+
+    const fetched = parseDate(usage.fetched_at);
+    status.textContent = fetched ? `# snapshot from ${dateFormat.format(fetched)}` : '# snapshot time unknown';
+    status.classList.remove('is-error');
+  };
+
+  const load = async () => {
+    try {
+      const response = await fetch(root.dataset.usageUrl);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { claude } = await response.json();
+      if (!claude) throw new Error('unexpected response');
+      render(claude);
+    } catch (error) {
+      status.textContent = `usage: error: ${error.message}`;
+      status.classList.add('is-error');
+    }
+  };
+
+  load();
+  setInterval(() => {
+    if (!document.hidden) load();
+  }, REFRESH_MS);
+});

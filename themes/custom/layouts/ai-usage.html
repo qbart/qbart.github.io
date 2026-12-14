@@ -1,0 +1,50 @@
+{{ define "main" }}
+<section class="page-head">
+  <div class="label">Telemetry — Claude</div>
+  <h1>{{ .Title }}</h1>
+  {{ with .Description }}<p>{{ . }}</p>{{ end }}
+</section>
+
+<!-- Values are filled in by assets/js/main.js from the usage API. -->
+<section class="section">
+  <div class="term" data-usage-url="https://api.qbart.dev/public/ai/usage">
+    <div class="term-bar">
+      <span>qbart@dev: ~</span>
+      <span>REF. AI-01</span>
+    </div>
+    <div class="term-body">
+      <div class="term-out">
+        <div class="term-grid">
+          <span></span><span class="term-dim">24h</span><span class="term-dim">7d</span>
+          <span class="term-dim">sessions</span><span data-f="sessions-24h">--</span><span data-f="sessions-7d">--</span>
+          <span class="term-dim">requests</span><span data-f="requests-24h">--</span><span data-f="requests-7d">--</span>
+
+          <span class="term-gap"></span>
+
+          <span class="term-dim">weekly</span>
+          <span class="term-value">
+            <span class="term-meter" data-meter="week" style="--steps: 7" aria-hidden="true"><span></span></span>
+            <span data-f="week-left">--</span>
+            <span class="term-dim" data-f="week-days"></span>
+          </span>
+          <span class="term-dim">fable</span>
+          <span class="term-value">
+            <span class="term-meter" data-meter="fable" aria-hidden="true"><span></span></span>
+            <span data-f="fable-left">--</span>
+          </span>
+          <span class="term-dim">resets</span>
+          <span class="term-value">
+            <span data-f="reset">--</span>
+            <span class="term-dim" data-f="reset-in"></span>
+          </span>
+        </div>
+
+        <p class="term-status term-dim" data-f="status" role="status"># fetching…</p>
+        <noscript><p class="term-status is-error">usage: error: JavaScript is needed to fetch the live numbers</p></noscript>
+      </div>
+
+      <div><span class="term-prompt">$</span> <span class="term-cursor" aria-hidden="true"></span></div>
+    </div>
+  </div>
+</section>
+{{ end }}
