@@ -226,6 +226,16 @@ document.addEventListener('DOMContentLoaded', () => {
     status.classList.remove('is-error');
   };
 
+  // "checked 12s ago": time since the last successful fetch, kept outside the live region.
+  let checkedAt = 0;
+  let failed = false;
+  const showChecked = () => {
+    if (!checkedAt) return;
+    const ms = Date.now() - checkedAt;
+    const ago = ms < 60000 ? `${Math.floor(ms / 1000)}s` : span(ms);
+    field('checked').textContent = `· ${failed ? 'last ok' : 'checked'} ${ago} ago`;
+  };
+
   const load = async () => {
     try {
       const response = await fetch(root.dataset.usageUrl);
@@ -233,14 +243,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const { claude } = await response.json();
       if (!claude) throw new Error('unexpected response');
       render(claude);
+      checkedAt = Date.now();
+      failed = false;
     } catch (error) {
       status.textContent = `usage: error: ${error.message}`;
       status.classList.add('is-error');
+      failed = true;
     }
+    showChecked();
   };
 
   load();
+  setInterval(showChecked, 1000);
   setInterval(() => {
     if (!document.hidden) load();
   }, REFRESH_MS);
+  // Background tabs skip refreshes, so catch up as soon as the tab is looked at again.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && Date.now() - checkedAt > REFRESH_MS) load();
+  });
 });
